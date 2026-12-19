@@ -6,6 +6,7 @@ import sys
 from .valuation import screen, Policy, parse_time
 from .onbid import Onbid, OnbidError, REGIONS, decode_response, snapshot
 from .research import research
+from .prefilter import prefilter, summary
 
 
 def main():
@@ -16,6 +17,10 @@ def main():
     scan.add_argument("--budget", type=int, default=500000)
     scan.add_argument("--pages", type=int, default=5)
     scan.add_argument("--rows", type=int, default=50)
+    scan.add_argument("--agency", help="optional agency name substring, e.g. 경찰")
+    scan.add_argument("--keyword", help="optional lot title substring")
+    scan.add_argument("--include-excluded", action="store_true", help="retain excluded raw records separately")
+    scan.add_argument("--output", help="write full UTF-8 JSON file and print summary")
     replay = sub.add_parser("import-onbid", help="Normalize a saved raw API response (no key needed)")
     replay.add_argument("input")
     replay.add_argument("--observed-at", required=True)
@@ -32,8 +37,16 @@ def main():
     args = parser.parse_args()
     if args.command == "collect":
         client = Onbid(os.getenv("ONBID_SERVICE_KEY"))
+        regions = args.region or REGIONS
         result = snapshot([client.list(region, args.budget, args.pages, args.rows)
-                           for region in (args.region or REGIONS)])
+                           for region in regions])
+        result = prefilter(result, args.budget, regions, args.agency, args.keyword,
+                           args.include_excluded)
+        if args.output:
+            with open(args.output, "w", encoding="utf-8") as file:
+                json.dump(result, file, ensure_ascii=False, indent=2)
+            result = summary(result)
+            result["output_file"] = args.output
     elif args.command == "import-onbid":
         observed = parse_time(args.observed_at)
         if observed is None:
