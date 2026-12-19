@@ -105,3 +105,33 @@ python -m bid_filter collect --region 경기도 --pages 10 --rows 50 --budget 50
 `--include-excluded`로 제외된 원본 및 사유를 별도 저장할 수 있다.
 `prefilter.reason_counts`는 중복 사유를 포함하므로 합계가 제외 건수보다 클 수 있다.
 `truncated=true`이면 전체 조회 결과가 아닌 수집된 범위의 결과만 제공한다.
+
+## V0.3 AI 기반 시세 조사 및 잠정 후보 선별
+
+OpenAI API 키와 웹 검색 지원 모델이 필요하다. 온비드 키와 별개이며,
+ChatGPT 구독 자체는 API 크레딧이 아니다. 모델 호출·웹 검색 비용을 제한하기 위해
+기본 5개, 실행당 최대 20개 물건만 조회한다.
+
+```powershell
+python -m pip install -r requirements-ai.txt
+$env:OPENAI_API_KEY = Read-Host "OpenAI API key"
+$env:OPENAI_MODEL = Read-Host "Web search supported model ID"
+python -m bid_filter research-batch lots.json --limit 5 --output market.json
+```
+
+AI 응답은 구조화 JSON으로 수신한다. 출처 URL이 실제 도구 응답의 출처 목록과
+일치하는 비교 자료만 사용한다. 동일 모델/구성, 등록일, 가격 유형, 단가,
+최소 증거 수를 확인한다. 모델 식별은 온비드 모델 필드 또는 제목에서 정확한 모델
+문자열이 확인되어야 하고, 수량은 명확한 개수 원문과 AI 식별값이 일치해야 한다.
+AI가 주장한 비교 매물 가격/상태가 출처 본문에 정말 존재하는지까지 자동 검증한 것은 아니다.
+
+V0.3 결과는 `PROVISIONAL`(검토 우선), `HOLD`, `REJECT`이며
+`CANDIDATE` 또는 사람 확인 상태로 자동 승격되지 않는다. 실제 매입 전 공고문,
+정품·잠금·저당채무·인수조건·운반·수리비 등을 원문과 실물에서 직접 확인한다.
+기본 가정은 물건당 비용 30,000원, 재판매 가치 계수 0.70이며
+`--cost`, `--factor`, `--budget`으로 조정 가능하다. 경험적·보수적 초기값이며
+실측 비용이나 시세로 검증된 숫자는 아니다.
+
+`market.json`에는 원본 AI 조사, 도구에서 제공한 출처 URL, 필터링된 근거,
+잠정 가치 및 제외 사유와 오류 유형을 저장한다. 모델/검색 도구 실 호출은
+API 자격증명 확보 후 검증해야 한다.

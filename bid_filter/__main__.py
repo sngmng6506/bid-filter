@@ -2,11 +2,13 @@ import argparse
 import json
 import os
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 import sys
 from .valuation import screen, Policy, parse_time
 from .onbid import Onbid, OnbidError, REGIONS, decode_response, snapshot
 from .research import research
 from .prefilter import prefilter, summary
+from .market import research_batch
 
 
 def main():
@@ -30,6 +32,14 @@ def main():
     ai = sub.add_parser("research", help="AI-assisted market research, manual approval required")
     ai.add_argument("input", help="JSON containing lots")
     ai.add_argument("lot_id")
+    batch = sub.add_parser("research-batch", help="AI research and provisional ranking; no approvals")
+    batch.add_argument("input")
+    batch.add_argument("--limit", type=int, default=5)
+    batch.add_argument("--cost", type=int, default=30000, help="assumed costs per lot in KRW")
+    batch.add_argument("--factor", type=Decimal, default=Decimal("0.70"))
+    batch.add_argument("--budget", type=int, default=500000)
+    batch.add_argument("--output", default="market.json")
+    batch.add_argument("--model", default=os.getenv("OPENAI_MODEL"))
     score = sub.add_parser("screen")
     score.add_argument("input")
     score.add_argument("--all", action="store_true", help="Include rejected/held listings")
@@ -65,6 +75,23 @@ def main():
         if len(lots) != 1:
             parser.error("lot_id must match exactly one lot")
         result = research(lots[0], os.getenv("OPENAI_MODEL"))
+    elif args.command == "research-batch":
+        if not args.model:
+            parser.error("Set OPENAI_MODEL or --model")
+        if not os.getenv("OPENAI_API_KEY"):
+            parser.error("Set OPENAI_API_KEY")
+        with open(args.input, encoding="utf-8") as file:
+            data = json.load(file)
+        result = research_batch(data, args.model, args.limit, args.cost, args.factor,
+                                Policy(budget=args.budget))
+        with open(args.output, "w", encoding="utf-8") as file:
+            json.dump(result, file, ensure_ascii=False, indent=2)
+        result = {k: v for k, v in result.items() if k != "research"}
+        result["results"] = [{k: r.get(k) for k in (
+            "lot_id", "title", "minimum_bid", "conservative_value", "maximum_bid",
+            "profit_at_minimum", "status", "reasons", "evidence_count",
+        )} for r in result["results"]]
+        result["output_file"] = args.output
     else:
         with open(args.input, encoding="utf-8") as file:
             data = json.load(file)
