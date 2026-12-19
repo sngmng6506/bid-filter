@@ -4,3 +4,7 @@ __pycache__/
 .venv/
 data/
 *.sqlite*
+
+/lots.json
+/reviewed.json
+/data.json

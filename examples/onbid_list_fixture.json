@@ -1,0 +1,31 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "00"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "cltrMngNo": "fixture",
+            "pbctCdtnNo": 1,
+            "onbidCltrNm": "Test equipment",
+            "lctnSdnm": "서울특별시",
+            "lowstBidPrcIndctCont": "100,000원",
+            "totalamtUnpcDivCd": "0001",
+            "cltrBidBgngDt": 202612181200,
+            "cltrBidEndDt": "202612201200",
+            "pbctStatCd": "0002",
+            "batcBidYn": "N",
+            "mdlNm": "X1",
+            "qntyCont": "1대",
+            "apslEvlAmt": "250,000"
+          }
+        ]
+      },
+      "totalCount": 1,
+      "pageNo": 1,
+      "numOfRows": 50
+    }
+  }
+}

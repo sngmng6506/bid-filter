@@ -25,12 +25,29 @@ python -m bid_filter collect --region 경기도 --budget 500000 --pages 5 > lots
 python -m bid_filter detail 물건관리번호 --condition 공매조건번호
 ```
 
-서울특별시, 인천광역시도 각각 조회 가능. 기본 목록 operation은 이전 문서의
-getMvastCltrList와 최신 base URL을 근거로 getMvastCltrList2로 추정한 초기값이다.
-정확한 operation은 발급받은 API의 Swagger에서 확인하여 필요하면
-`ONBID_LIST_PATH` (base 뒤의 서비스명/operation)로 변경한다.
-실제 API 키를 사용한 통합 검증은 아직 수행하지 않았다. 응답 원문을 보존하므로
-필드 매핑이 다르면 보완한다. 페이지 제한으로 조회가 잘렸다면 truncated=true.
+지역 옵션을 생략하면 서울특별시·경기도·인천광역시를 모두 조회한다.
+`--region`은 반복 지정할 수 있다. `--pages`는 지역별 페이지 수 제한이다.
+
+목록 API operation과 응답 필드명은 [공공데이터포털 명세](https://www.data.go.kr/data/15157232/openapi.do)
+및 [외부 공개 API 메타데이터](https://labs.ai.bigvalue.co.kr/data/d/15157232)를 비교해 보정했다.
+다만 실제 인증키를 사용한 호출 및 응답 검증은 아직 수행하지 않았다.
+필요하면 `ONBID_LIST_PATH`로 operation을 변경한다.
+
+수집 결과는 조회시각, 지역별 총 건수, 페이지 수, 중복·누락 경고, 원본 레코드를 보존한다.
+`truncated=true`이면 일부만 수집했거나 무결성 확인에 실패했음을 의미한다.
+최저입찰가 비공개/단가 입찰/가격 기준 없음은 자동 평가하지 않는다.
+온비드 API의 진행 상태가 0002이고 현재 입찰 기간에 해당하며,
+스냅샷이 24시간 이내이고 일괄입찰 여부가 N인 경우에만 가격 평가를 허용한다
+(다른 사람의 입찰가가 아니라 표시된 최저입찰가를 사용).
+
+실제 API 원본 JSON을 보관했다면 인증키 없이 재현 가능한 방식으로 가져올 수 있다.
+
+```bash
+python -m bid_filter import-onbid examples/onbid_list_fixture.json --observed-at 2026-12-19T12:00:00+09:00 > data.json
+```
+
+위 fixture는 공개 필드 명세를 참고해 만든 **가상 응답**이다.
+온비드 API에서 실제로 수신한 응답이 아니다.
 
 ## 2. AI 시세 리서치 (선택)
 
@@ -66,7 +83,7 @@ reviewed=true는 사람이 원문을 직접 확인했다는 의미다.
 
 ## 다음 작업
 
-1. 실제 Onbid API 응답 fixture 확보 및 목록/상세 필드 매핑 확정.
+1. 실제 인증키로 Onbid API 호출 및 응답 fixture 확보, 상세 필드 매핑 확정.
 2. 일괄 혼합 품목 구성품별 평가 및 가격 근거 검토 UI.
 3. 허용된 중고시세 데이터 소스 확보, 과거 가격 백테스트.
 4. 저장·중복 제거·신규 후보 알림.

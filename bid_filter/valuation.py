@@ -67,6 +67,18 @@ def evaluate(lot, comps, policy=Policy(), now=None):
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware")
     reasons = []
+    if not lot.get("lot_id"):
+        reasons.append("missing_lot_identity")
+    if lot.get("source") == "onbid_api":
+        if lot.get("bid_status_code") != "0002":
+            reasons.append("api_status_not_open")
+        if lot.get("price_basis") != "total":
+            reasons.append("not_confirmed_total_price")
+        observed = parse_time(lot.get("observed_at"))
+        if observed is None or not timedelta(0) <= now - observed <= timedelta(hours=24):
+            reasons.append("stale_or_unconfirmed_snapshot")
+        if lot.get("batch_bid") is not False:
+            reasons.append("batch_or_unknown_bid_requires_component_review")
     bid = money(lot.get("minimum_bid"))
     cost = money(lot.get("cost"))
     qty = money(lot.get("quantity"))

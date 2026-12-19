@@ -2,8 +2,9 @@ import argparse
 import json
 import os
 from datetime import datetime
+import sys
 from .valuation import screen, Policy, parse_time
-from .onbid import Onbid, normalize
+from .onbid import Onbid, OnbidError, REGIONS, decode_response, snapshot
 from .research import research
 
 
@@ -11,9 +12,13 @@ def main():
     parser = argparse.ArgumentParser(description="Evidence-first auction candidate filter")
     sub = parser.add_subparsers(dest="command", required=True)
     scan = sub.add_parser("collect", help="Fetch public auction listings; review before scoring")
-    scan.add_argument("--region", default="경기도")
+    scan.add_argument("--region", choices=REGIONS, action="append", help="repeat for multiple; default all three")
     scan.add_argument("--budget", type=int, default=500000)
     scan.add_argument("--pages", type=int, default=5)
+    scan.add_argument("--rows", type=int, default=50)
+    replay = sub.add_parser("import-onbid", help="Normalize a saved raw API response (no key needed)")
+    replay.add_argument("input")
+    replay.add_argument("--observed-at", required=True)
     detail = sub.add_parser("detail")
     detail.add_argument("number")
     detail.add_argument("--condition")
@@ -26,8 +31,18 @@ def main():
     score.add_argument("--as-of", help="ISO datetime for reproducible backtests")
     args = parser.parse_args()
     if args.command == "collect":
-        result = Onbid(os.getenv("ONBID_SERVICE_KEY")).list(args.region, args.budget, args.pages)
-        result = {"truncated": result["truncated"], "lots": [normalize(x) for x in result["items"]]}
+        client = Onbid(os.getenv("ONBID_SERVICE_KEY"))
+        result = snapshot([client.list(region, args.budget, args.pages, args.rows)
+                           for region in (args.region or REGIONS)])
+    elif args.command == "import-onbid":
+        observed = parse_time(args.observed_at)
+        if observed is None:
+            parser.error("--observed-at must be a datetime including time")
+        with open(args.input, encoding="utf-8") as file:
+            items, total = decode_response(json.load(file))
+        result = snapshot([{"items": items, "region": "imported", "pages_fetched": 1,
+                            "reported_total": total, "truncated": total != len(items),
+                            "warnings": ["single_page_import"]}], observed)
     elif args.command == "detail":
         result = Onbid(os.getenv("ONBID_SERVICE_KEY")).detail(args.number, args.condition)
     elif args.command == "research":
@@ -50,4 +65,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OnbidError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(2)
